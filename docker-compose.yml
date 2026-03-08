@@ -1,0 +1,55 @@
+services:
+  # -- Database --
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: dockerdemo
+    volumes:
+      # Named volume — data persists across container restarts and removals
+      # Without this, all data is lost every time the container stops
+      - postgres_data:/var/lib/postgresql/18/docker
+    healthcheck:
+      # Backend will not start until this check passes
+      # Prevents connection errors during container startup race conditions
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # -- Backend --
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      # DB_HOST uses the service name "db" — Docker resolves this automatically
+      # This is Docker's internal DNS — no hardcoded IP addresses needed
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: dockerdemo
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+    depends_on:
+      db:
+        # Wait for the db healthcheck to pass before starting the backend
+        condition: service_healthy
+
+  # -- Frontend --
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      # Map host port 8080 to container port 80 (Nginx)
+      # This is the only service exposed to the outside world
+      - "8080:80"
+    depends_on:
+      - backend
+
+# -- Named Volumes --
+volumes:
+  # Declaring the volume here makes it managed by Docker Compose
+  # It persists independently of any container lifecycle
+  postgres_data:
